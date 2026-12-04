@@ -6,6 +6,8 @@ name: three.js e2e
 #   suite=skipped  runs the examples on three.js's exception list
 #   suite=normal   runs the regular suite, sharded exactly like three.js CI
 #   suite=list     runs the examples given in `examples`
+#   suite=probe    steps the examples given in `examples` frame by frame
+#                  (scripts/settle-probe.mjs) up to `probe_frames`
 
 on:
   workflow_dispatch:
@@ -14,11 +16,14 @@ on:
         description: three.js commit
         default: 611543dd4b8861865cd2e98cf209d72b1ba1e54b
       suite:
-        description: skipped, normal or list
+        description: skipped, normal, list or probe
         default: skipped
       examples:
         description: space-separated example names (suite=list)
         default: ''
+      probe_frames:
+        description: frames to step (suite=probe)
+        default: '2048'
       runs:
         description: reruns, each on fresh runners
         default: '5'
@@ -98,8 +103,18 @@ jobs:
           EXAMPLES: ${{ inputs.examples }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ matrix.shards }}
+          PROBE_FRAMES: ${{ inputs.probe_frames }}
         run: |
           set +e
+          if [ "$SUITE" = probe ]; then
+            # Step each example frame by frame with the clock frozen (scripts/settle-probe.mjs).
+            : > ../e2e.log
+            for e in $( node ../tester/scripts/list-examples.mjs list "$SHARD" "$SHARDS" $EXAMPLES ); do
+              echo "== $e" | tee -a ../e2e.log
+              timeout 1500 xvfb-run -a node ../tester/scripts/settle-probe.mjs "$e" "${PROBE_FRAMES:-2048}" "test/e2e/output-screenshots/probe-$e" 2>&1 | tee -a ../e2e.log
+            done
+            exit 0
+          fi
           if [ "$SUITE" = normal ]; then
             # Same as three.js CI: CI=<shard index> selects one fifth of the list.
             CI=$SHARD xvfb-run -a node test/e2e/puppeteer.js > ../e2e.log 2>&1
@@ -112,7 +127,7 @@ jobs:
           echo "exit=$?" >> ../e2e.log
           tail -5 ../e2e.log
       - name: Parse
-        if: always()
+        if: always() && inputs.suite != 'probe'
         run: node tester/scripts/parse-log.mjs e2e.log three.js/examples > results.jsonl; cat results.jsonl | head -100
       - name: Upload
         if: always()
