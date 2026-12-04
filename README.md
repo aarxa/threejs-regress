@@ -8,9 +8,11 @@ This project steps frames on a virtual clock, waits for the GPU between frames, 
 
 ## Status
 
-Week 1 (December 2026): measuring why each skipped example fails. Nothing here is usable yet.
+Week 1 (December 2026). Nothing here is usable as a tool yet.
 
-The measures and the bar for calling this a success were written down before any example was run: [docs/measures.md](docs/measures.md).
+- [docs/measures.md](docs/measures.md): the measures and the bar for calling this a success, written before any example was run.
+- [docs/skip-list-2026-12-04.md](docs/skip-list-2026-12-04.md): all 62 skipped examples run 5 times on three.js's CI setup, and what each one does. 15 already pass unchanged. 18 fail because the first frame isn't the finished picture.
+- [.github/workflows/e2e.yml](.github/workflows/e2e.yml): reruns three.js's own e2e test, unchanged, on that setup.
 
 ## License
 

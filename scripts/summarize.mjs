@@ -4,8 +4,8 @@
 //   node scripts/summarize.mjs runs/<run-id> [more dirs] > summary.md
 //
 // Re-parses each job's raw e2e.log (so parser fixes apply to old runs) and
-// writes a markdown table, one row per example, to stdout, plus summary.json
-// next to the first directory. Example names come from sources/three.js/examples.
+// writes a markdown table, one row per example, to stdout, plus <first dir>.json.
+// Example names come from sources/three.js/examples.
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -87,7 +87,7 @@ for ( const { example, runs } of [ ...rows.values() ].sort( ( a, b ) => a.exampl
 
 }
 
-await fs.writeFile( path.join( path.dirname( dirs[ 0 ] ), 'summary.json' ), JSON.stringify( summary, null, '\t' ) );
+await fs.writeFile( dirs[ 0 ].replace( /\/$/, '' ) + '.json', JSON.stringify( summary, null, '\t' ) );
 
 console.log( [ ...gpu ].map( g => '- ' + g ).join( '\n' ) + '\n' );
 console.log( '| example | runs | pass | diff | error | device lost | no result | diff % (median, min–max) | s | retries | first error |' );

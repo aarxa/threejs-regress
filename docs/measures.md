@@ -47,6 +47,13 @@ This project steps frames on a virtual clock, waits for the GPU between frames, 
 - For caught WebGL bugs, how often the draw call that was broken is ranked first.
 - Every miss is listed with its size.
 
+## Notes added later
+
+**2026-12-04, after the first 5 reruns** ([skip-list-2026-12-04.md](skip-list-2026-12-04.md)): 15 skipped examples already pass unchanged. This note makes M1 stricter.
+- M1's 8 examples count only examples that pass because of this project's changes (frame stepping, the virtual clock or the comparison).
+- Removing the 15 stale entries is reported on its own line and doesn't count toward the bar.
+- The same goes for examples that only need a new screenshot made on the CI setup.
+
 ## First examples planned
 
 Chosen from reading the code. Week 1 measures why each one actually fails before any of them is worked on.
