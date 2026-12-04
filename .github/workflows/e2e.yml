@@ -1,0 +1,127 @@
+name: three.js e2e
+
+# Runs three.js's own screenshot test, unchanged, on the same runner image and
+# flags as three.js CI, so failures can be counted over many reruns.
+#
+#   suite=skipped  runs the examples on three.js's exception list
+#   suite=normal   runs the regular suite, sharded exactly like three.js CI
+#   suite=list     runs the examples given in `examples`
+
+on:
+  workflow_dispatch:
+    inputs:
+      three_sha:
+        description: three.js commit
+        default: 611543dd4b8861865cd2e98cf209d72b1ba1e54b
+      suite:
+        description: skipped, normal or list
+        default: skipped
+      examples:
+        description: space-separated example names (suite=list)
+        default: ''
+      runs:
+        description: reruns, each on fresh runners
+        default: '5'
+      shards:
+        description: jobs per rerun (normal always uses three.js's 5)
+        default: '4'
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          SUITE: ${{ inputs.suite }}
+          RUNS: ${{ inputs.runs }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          node -e '
+            const runs = +process.env.RUNS;
+            const shards = process.env.SUITE === "normal" ? 5 : +process.env.SHARDS;
+            const include = [];
+            for ( let run = 1; run <= runs; run ++ )
+              for ( let shard = 0; shard < shards; shard ++ ) include.push( { run, shard, shards } );
+            console.log( "matrix=" + JSON.stringify( { include } ) );
+          ' >> "$GITHUB_OUTPUT"
+
+  e2e:
+    needs: plan
+    name: run ${{ matrix.run }} shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON( needs.plan.outputs.matrix ) }}
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+        with:
+          path: tester
+      - name: Checkout three.js
+        uses: actions/checkout@v4
+        with:
+          repository: mrdoob/three.js
+          ref: ${{ inputs.three_sha }}
+          path: three.js
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: three.js/package-lock.json
+      - name: Install Vulkan drivers and xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - name: Install dependencies
+        working-directory: three.js
+        run: npm ci
+      - name: Build
+        working-directory: three.js
+        run: npm run build
+      - name: Save every screenshot, not only failures
+        working-directory: three.js
+        run: node ../tester/scripts/save-all-screenshots.mjs test/e2e/puppeteer.js
+      - name: GPU info
+        working-directory: three.js
+        run: xvfb-run -a node ../tester/scripts/gpu-info.mjs | tee ../gpu-info.txt
+      - name: E2E
+        working-directory: three.js
+        env:
+          SUITE: ${{ inputs.suite }}
+          EXAMPLES: ${{ inputs.examples }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
+        run: |
+          set +e
+          if [ "$SUITE" = normal ]; then
+            # Same as three.js CI: CI=<shard index> selects one fifth of the list.
+            CI=$SHARD xvfb-run -a node test/e2e/puppeteer.js > ../e2e.log 2>&1
+          else
+            list=$( node ../tester/scripts/list-examples.mjs "$SUITE" "$SHARD" "$SHARDS" $EXAMPLES )
+            echo "examples: $list" | tee ../e2e.log
+            # CI must be unset, or puppeteer.js slices the list; VISIBLE keeps it headful like CI.
+            env -u CI VISIBLE=1 xvfb-run -a node test/e2e/puppeteer.js $list >> ../e2e.log 2>&1
+          fi
+          echo "exit=$?" >> ../e2e.log
+          tail -5 ../e2e.log
+      - name: Parse
+        if: always()
+        run: node tester/scripts/parse-log.mjs e2e.log three.js/examples > results.jsonl; cat results.jsonl | head -100
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run${{ matrix.run }}-shard${{ matrix.shard }}
+          path: |
+            e2e.log
+            gpu-info.txt
+            results.jsonl
+            three.js/test/e2e/output-screenshots
+          if-no-files-found: ignore
