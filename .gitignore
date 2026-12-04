@@ -1,0 +1,8 @@
+# Planning notes (name maintainers; keep private)
+notes/
+
+# Downloaded sources and run output
+sources/
+runs/
+node_modules/
+.DS_Store
